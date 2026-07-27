@@ -62,3 +62,36 @@ measuring something else, which is a measurement claim, not a recommendation.
 
 **Nice extra:** mark lossy files in the GUI references pane (a small "lossy"
 tag beside `measured`), so it is visible before the analysis runs.
+
+---
+
+## 3. `.m4a` / `.mp4` files are rejected outright — say what to do about it
+
+**Problem.** libsndfile 1.2.2 has no MP4-container support, so `.m4a` and
+`.mp4` cannot be read at all. That covers everything bought from Apple, every
+Apple Digital Master, and anything ripped in iTunes — **including lossless
+ALAC**, which is exactly the kind of file a reference should be. The format
+support is currently inverted: a 128 kbps MP3 is accepted and produces
+fictional peak figures, while a lossless ALAC file is refused.
+
+(ALAC itself decodes fine — but only inside a `.caf` container, which nothing
+in the wild distributes.)
+
+**Fix — no new dependency required.** Recognise `.m4a`/`.mp4` as *known but
+unreadable* rather than letting them fall through as unknown, and show the
+conversion command for the user's platform:
+
+> `.m4a` files use a container libsndfile cannot open, so this file cannot be
+> measured directly. macOS can convert it losslessly with the built-in
+> `afconvert`:
+> `afconvert -f WAVE -d LEI24 "input.m4a" "output.wav"`
+> (ffmpeg works on any platform:
+> `ffmpeg -i "input.m4a" -c:a pcm_s24le "output.wav"`)
+
+Both file dialogs should list the extensions so the file is at least visible
+and selectable — a silently unlisted file reads as "the app is broken".
+
+**Explicitly not doing:** bundling ffmpeg or an AAC decoder. The build is lean
+on purpose (163 MB, and `librosa`/`numba` were excluded for the same reason).
+Telling the user the one command they need is smaller and teaches them
+something.
