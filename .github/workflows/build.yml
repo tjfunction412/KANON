@@ -44,22 +44,14 @@ jobs:
     name: ${{ matrix.label }}
     needs: test
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.optional }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             label: windows-x64
-            optional: false
           - os: macos-latest
             label: macos-apple-silicon
-            optional: false
-          # Intel Macs. Marked optional so the workflow still succeeds if
-          # GitHub retires its last Intel runner image.
-          - os: macos-13
-            label: macos-intel
-            optional: true
     steps:
       - uses: actions/checkout@v4
 
@@ -97,6 +89,43 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  # Intel Macs, in their own job rather than the build matrix: GitHub's Intel
+  # runner images are scarce and a queued job here would hold up the release
+  # indefinitely. Releases ship without it; its artifact attaches if it lands.
+  build-intel:
+    name: macos-intel (best effort)
+    needs: test
+    runs-on: macos-13
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build and self-test
+        run: python build/build.py
+
+      - name: Package
+        run: |
+          cd build/dist
+          ditto -c -k --sequesterRsrc --keepParent KANON.app KANON-macos-intel.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KANON-macos-intel
+          path: build/dist/KANON-macos-intel.zip
+          retention-days: 30
+          if-no-files-found: error
+
   release:
     name: release
     needs: build
@@ -121,7 +150,8 @@ jobs:
             - `KANON-windows-x64.zip` — Windows 10/11. Unzip, keep the whole
               folder together, run `KANON.exe`.
             - `KANON-macos-apple-silicon.zip` — Macs with M1/M2/M3/M4.
-            - `KANON-macos-intel.zip` — older Intel Macs.
+            - `KANON-macos-intel.zip` — older Intel Macs, when a runner was
+              available to build it.
 
             **First launch on macOS:** these builds are unsigned, so Gatekeeper
             will refuse a double-click. Right-click the app and choose *Open*,
