@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+
+# PyInstaller output and intermediates
+build/dist/
+build/work/
+build/smoketest/
+build/*.spec
+
+# Generated reports and scratch previews
+*__report.html
+*__album.html
+*__metrics.json
+.preview/

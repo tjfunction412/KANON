@@ -1,0 +1,131 @@
+name: build
+
+# Produces downloadable KANON builds for Windows and macOS on every push.
+# Neither platform can cross-compile a PyInstaller bundle, so each one is
+# built on its own runner.
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # test_gui_smoke.py deliberately excluded: it opens a real Tk window and
+      # is meant to be run locally on a desktop session.
+      - name: Report tests (includes the no-recommendations rule)
+        run: python tests/test_reports.py
+
+      - name: Core self-test
+        run: python tests/selftest.py
+
+  build:
+    name: ${{ matrix.label }}
+    needs: test
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: windows-x64
+            optional: false
+          - os: macos-latest
+            label: macos-apple-silicon
+            optional: false
+          # Intel Macs. Marked optional so the workflow still succeeds if
+          # GitHub retires its last Intel runner image.
+          - os: macos-13
+            label: macos-intel
+            optional: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build and self-test
+        run: python build/build.py
+
+      # ditto preserves the symlinks and permission bits inside a .app bundle;
+      # zipping it any other way produces an app macOS refuses to launch.
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cd build/dist
+          ditto -c -k --sequesterRsrc --keepParent KANON.app KANON-${{ matrix.label }}.zip
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          cd build/dist
+          Compress-Archive -Path KANON -DestinationPath KANON-${{ matrix.label }}.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KANON-${{ matrix.label }}
+          path: build/dist/KANON-${{ matrix.label }}.zip
+          retention-days: 30
+          if-no-files-found: error
+
+  release:
+    name: release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*.zip
+          generate_release_notes: true
+          body: |
+            KANON — Audio Analysis Suite
+
+            **Which download do I want?**
+            - `KANON-windows-x64.zip` — Windows 10/11. Unzip, keep the whole
+              folder together, run `KANON.exe`.
+            - `KANON-macos-apple-silicon.zip` — Macs with M1/M2/M3/M4.
+            - `KANON-macos-intel.zip` — older Intel Macs.
+
+            **First launch on macOS:** these builds are unsigned, so Gatekeeper
+            will refuse a double-click. Right-click the app and choose *Open*,
+            then confirm — once only. If macOS still blocks it, run:
+            `xattr -cr /path/to/KANON.app`
+
+            Measurements only. Nothing in the reports recommends a move.

@@ -1,0 +1,13 @@
+# KANON runtime dependencies.
+# Versions are the ones this was built and verified against on Python 3.14.
+numpy>=2.0
+scipy>=1.13
+soundfile>=0.12
+pyloudnorm>=0.1.1
+matplotlib>=3.8
+customtkinter>=5.2.2
+
+# Packaging only (not needed to run from source):
+# pyinstaller>=6.21
+
+# librosa is deliberately absent - see README. Do not add it.
