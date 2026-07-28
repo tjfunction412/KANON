@@ -41,9 +41,14 @@ def album_path_for(any_track_path) -> Path:
 # inline SVG - no redraw, no external assets, and if scripting is off the
 # plot is still a complete static figure.
 _LTAS_STYLE = """
-.ltas-wrap svg .ltas-line { transition: opacity .12s ease, stroke-width .12s ease; }
+.ltas-wrap svg .ltas-line { transition: opacity .12s ease; }
 .ltas-wrap.has-pick svg .ltas-line { opacity: .13; }
-.ltas-wrap.has-pick svg .ltas-line.picked { opacity: 1; stroke-width: 2.6px; }
+.ltas-wrap.has-pick svg .ltas-line.picked { opacity: 1; }
+/* matplotlib writes stroke-width into a style attribute on the <path>, and an
+   inline style beats a stylesheet rule - so the picked curve has to be
+   thickened on the path itself, with !important, or nothing happens. */
+.ltas-wrap.has-pick svg .ltas-line.picked path {
+  stroke-width: 2.8px !important; transition: stroke-width .12s ease; }
 .ltas-keys { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
 .ltas-key { display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
   border: 1px solid #232932; border-radius: 999px; padding: 4px 11px 4px 8px;
