@@ -33,6 +33,87 @@ def album_path_for(any_track_path) -> Path:
     return folder / f"{folder.name}{ALBUM_SUFFIX}"
 
 
+# ---------------------------------------------------- interactive LTAS overlay
+
+# Ten curves on one set of axes is a lot to read even with distinct colours,
+# so each track can be singled out: the rest fade back and stay visible as
+# context. Click to pin a track, click again to release. Pure CSS/JS over an
+# inline SVG - no redraw, no external assets, and if scripting is off the
+# plot is still a complete static figure.
+_LTAS_STYLE = """
+.ltas-wrap svg .ltas-line { transition: opacity .12s ease, stroke-width .12s ease; }
+.ltas-wrap.has-pick svg .ltas-line { opacity: .13; }
+.ltas-wrap.has-pick svg .ltas-line.picked { opacity: 1; stroke-width: 2.6px; }
+.ltas-keys { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+.ltas-key { display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+  border: 1px solid #232932; border-radius: 999px; padding: 4px 11px 4px 8px;
+  background: #161a20; color: #b9c2cf; font-size: 12px; line-height: 1.3;
+  font-family: inherit; }
+.ltas-key:hover { border-color: #3a4350; color: #e6eaf1; }
+.ltas-key[aria-pressed="true"] { border-color: currentColor; color: #e6eaf1;
+  background: #1b2029; }
+.ltas-key .swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+.ltas-hint { color: #6c7686; font-size: 12px; margin: 6px 0 0; }
+"""
+
+_LTAS_SCRIPT = """
+(function () {
+  document.querySelectorAll('.ltas-wrap').forEach(function (wrap) {
+    var keys = wrap.querySelectorAll('.ltas-key');
+    function apply(pick) {
+      wrap.classList.toggle('has-pick', pick !== null);
+      wrap.querySelectorAll('svg .ltas-line').forEach(function (line) {
+        line.classList.toggle('picked', line.dataset.track === pick);
+      });
+      keys.forEach(function (key) {
+        key.setAttribute('aria-pressed', String(key.dataset.track === pick));
+      });
+    }
+    keys.forEach(function (key) {
+      key.addEventListener('click', function () {
+        var already = key.getAttribute('aria-pressed') === 'true';
+        apply(already ? null : key.dataset.track);
+      });
+    });
+  });
+})();
+"""
+
+
+def _ltas_overlay_block(tracks, refs) -> str:
+    """Inline SVG overlay plus a clickable key that highlights one track."""
+    svg = plots.album_ltas(tracks, refs)
+
+    # Tag the curves matplotlib emitted so CSS can address them. The gids come
+    # through as ids on <g> wrappers; the class is what the stylesheet uses.
+    for i in range(len(tracks)):
+        svg = svg.replace(f'id="ltas-track-{i}"',
+                          f'id="ltas-track-{i}" class="ltas-line" '
+                          f'data-track="{i}"', 1)
+    for i in range(len(refs)):
+        svg = svg.replace(f'id="ltas-ref-{i}"',
+                          f'id="ltas-ref-{i}" class="ltas-line" '
+                          f'data-track="ref"', 1)
+
+    colors = plots.track_colors(len(tracks))
+    keys = "".join(
+        f'<button type="button" class="ltas-key" data-track="{i}" '
+        f'aria-pressed="false" style="color:{colors[i]}">'
+        f'<span class="swatch" style="background:{colors[i]}"></span>'
+        f'{i + 1}. {esc(t["file"]["stem"][:34])}</button>'
+        for i, t in enumerate(tracks))
+    if refs:
+        keys += ('<button type="button" class="ltas-key" data-track="ref" '
+                 f'aria-pressed="false" style="color:{plots.MUTED}">'
+                 f'<span class="swatch" style="background:{plots.MUTED}">'
+                 f'</span>references</button>')
+
+    return (f'<div class="ltas-wrap">{svg}'
+            f'<div class="ltas-keys">{keys}</div>'
+            f'<p class="ltas-hint">Click a track to bring its curve forward; '
+            f'click it again to show them all.</p></div>')
+
+
 # ---------------------------------------------------------------- helpers
 
 def _values(tracks, key):
@@ -250,7 +331,7 @@ def render_album_report(tracks: list, refs: list | None = None, out_path=None,
 
 <section id="balance"><h2>Tonal balance</h2>
 <p class="section-note">{esc(note('ltas'))}</p>
-<img class="plot" alt="Album LTAS overlay" src="{plots.album_ltas(tracks, refs)}"></section>
+{_ltas_overlay_block(tracks, refs)}</section>
 
 <section id="macro"><h2>Macro-dynamics across the record</h2>
 <p class="section-note">{esc(note('macro_curve'))}</p>
@@ -261,7 +342,12 @@ def render_album_report(tracks: list, refs: list | None = None, out_path=None,
 {_reference_row(tracks, refs) or '<p class="note">No reference tracks were loaded for this analysis.</p>'}</section>
 """
     page = _page(f"{title} - album measurement summary", body,
-                 tracks[0]["tool"]).replace("</style>", EXTRA_CSS + "</style>")
+                 tracks[0]["tool"])
+    page = page.replace("</style>", EXTRA_CSS + _LTAS_STYLE + "</style>")
+    # Script last, so the markup it wires up already exists. The page stays
+    # self-contained and works without it - highlighting is an enhancement,
+    # not the plot.
+    page = page.replace("</body>", f"<script>{_LTAS_SCRIPT}</script></body>")
     if out_path is not None:
         out = Path(out_path)
         out.parent.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,5 @@
-"""Figure builders. Every figure comes back as a base64 PNG data URI.
+"""Figure builders. Figures come back as base64 PNG data URIs, or as inline
+SVG where the report needs to interact with individual curves.
 
 matplotlib is pinned to the Agg backend and driven through the object API
 rather than pyplot: the analysis runs on a worker thread and pyplot's global
@@ -6,7 +7,9 @@ figure registry is not thread-safe.
 """
 
 import base64
+import colorsys
 import io
+import re
 
 import matplotlib
 matplotlib.use("Agg")
@@ -22,6 +25,35 @@ GRID = "#2a3038"
 TRACK_COLOR = "#ffb454"
 REF_COLORS = ["#5fb3d4", "#8bd48b", "#c39ac9", "#d4a05f", "#9aa8c9"]
 DPI = 110
+
+# Track curves are coloured by spreading hue evenly around the full circle.
+# The obvious alternative - a matplotlib colormap like "autumn" - spans about
+# 60 degrees of hue in total, so a ten-track album arrives as ten shades of
+# orange and the overlay cannot be read.
+#
+# Lightness and saturation are held constant instead of using raw HSV, because
+# equal steps in hue are not equal steps in perceived brightness: at full
+# saturation pure blue nearly vanishes against this background while yellow
+# glares. Fixing L and S makes every curve read at the same weight.
+TRACK_L = 0.62
+TRACK_S = 0.72
+# Second channel, for red/green colour vision deficiency and for albums long
+# enough that hue spacing gets tight regardless.
+TRACK_DASHES = ["-", "--", "-."]
+
+
+def track_color(i: int, n: int) -> str:
+    hue = (i % max(n, 1)) / max(n, 1)
+    r, g, b = colorsys.hls_to_rgb(hue, TRACK_L, TRACK_S)
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+def track_colors(n: int) -> list:
+    return [track_color(i, n) for i in range(n)]
+
+
+def track_dash(i: int) -> str:
+    return TRACK_DASHES[(i // 6) % len(TRACK_DASHES)]
 
 
 def _figure(width, height):
@@ -58,6 +90,25 @@ def _to_data_uri(fig) -> str:
     fig.savefig(buf, format="png", facecolor=BG, bbox_inches="tight")
     encoded = base64.b64encode(buf.getvalue()).decode("ascii")
     return f"data:image/png;base64,{encoded}"
+
+
+def _to_inline_svg(fig) -> str:
+    """Render to SVG markup that can be dropped straight into the page.
+
+    Used where the report needs to address individual curves from JavaScript:
+    any artist given a gid comes out carrying that gid as an ``id``, so a
+    curve can be highlighted without redrawing anything. The XML declaration
+    and DOCTYPE are stripped because this is embedded, not a standalone file,
+    and a fixed width/height is replaced with a viewBox so it scales with the
+    column like the PNG plots do.
+    """
+    buf = io.StringIO()
+    fig.savefig(buf, format="svg", facecolor=BG, bbox_inches="tight")
+    svg = buf.getvalue()
+    svg = svg[svg.index("<svg"):]
+    svg = re.sub(r'<svg([^>]*?)\swidth="[^"]*"\sheight="[^"]*"',
+                 r'<svg\1', svg, count=1)
+    return svg.replace("<svg ", '<svg class="plot plot-svg" ', 1)
 
 
 def _ref_color(i):
@@ -201,37 +252,39 @@ def album_metric_track(tracks: list, key: str, label: str, unit: str) -> str:
 
 
 def album_ltas(tracks: list, refs: list) -> str:
-    """Every track's tonal balance on one set of axes."""
+    """Every track's tonal balance on one set of axes, as interactive SVG.
+
+    Each curve carries ``id="ltas-track-N"`` so the page can single one out.
+    The matplotlib legend is dropped: the report draws its own from
+    ``track_colors``, which doubles as the control for picking a track.
+    """
     fig = _figure(9.6, 3.8)
     ax = fig.add_subplot(111)
     for i, ref in enumerate(refs):
         lt = ref["spectral"]["ltas"]
-        ax.semilogx(lt["freqs_hz"], lt["db_norm"], color=MUTED, linewidth=1.4,
-                    alpha=0.9, linestyle="--",
-                    label="references" if i == 0 else None)
-    cmap = matplotlib.colormaps["autumn"]
+        line, = ax.semilogx(lt["freqs_hz"], lt["db_norm"], color=MUTED,
+                            linewidth=1.4, alpha=0.9, linestyle="--")
+        line.set_gid(f"ltas-ref-{i}")
+
     for i, t in enumerate(tracks):
         lt = t["spectral"]["ltas"]
-        color = cmap(i / max(len(tracks) - 1, 1))
-        ax.semilogx(lt["freqs_hz"], lt["db_norm"], color=color, linewidth=1.1,
-                    alpha=0.9, label=f"{i + 1}. {t['file']['stem'][:26]}")
+        line, = ax.semilogx(lt["freqs_hz"], lt["db_norm"],
+                            color=track_color(i, len(tracks)),
+                            linewidth=1.3, alpha=0.9, linestyle=track_dash(i))
+        line.set_gid(f"ltas-track-{i}")
+
     ax.set_xlim(20, 20000)
     ax.set_xticks([20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000])
     ax.set_xticklabels(["20", "50", "100", "200", "500", "1k", "2k", "5k",
                         "10k", "20k"])
     _style(ax, "Hz", "dB (own level removed)",
            "Album tonal balance, all tracks overlaid")
-    leg = ax.legend(fontsize=6.5, facecolor=BG, edgecolor=GRID, labelcolor=FG,
-                    framealpha=0.9, ncol=2, loc="lower left")
-    if leg:
-        leg.get_frame().set_linewidth(0.6)
-    return _to_data_uri(fig)
+    return _to_inline_svg(fig)
 
 
 def album_macro_curves(tracks: list) -> str:
     """Every track's macro-dynamics curve, stacked on a shared LUFS axis."""
     fig = _figure(9.6, max(2.4, 0.85 * len(tracks)))
-    cmap = matplotlib.colormaps["autumn"]
     axes = fig.subplots(len(tracks), 1, sharex=False, sharey=True) \
         if len(tracks) > 1 else [fig.add_subplot(111)]
     lows, highs = [], []
@@ -246,7 +299,7 @@ def album_macro_curves(tracks: list) -> str:
         curve = t["loudness"]["macro_curve"]
         x = np.asarray(curve["times_s"], dtype=float) / 60.0
         y = np.asarray(curve["lufs"], dtype=float)
-        color = cmap(i / max(len(tracks) - 1, 1))
+        color = track_color(i, len(tracks))
         ax.plot(x, y, color=color, linewidth=1.0)
         ax.fill_between(x, y, ylim[0], color=color, alpha=0.15)
         ax.set_ylim(*ylim)
