@@ -142,7 +142,11 @@ jobs:
 
   release:
     name: release
-    needs: build
+    # Waits for the Intel build too, so all three archives land on the release
+    # together. Safe to wait on now that it runs on an available runner: it is
+    # continue-on-error, so a failure still lets the release through, and the
+    # only cost is the extra few minutes Rosetta takes.
+    needs: [build, build-intel]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
