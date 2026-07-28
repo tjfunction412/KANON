@@ -1,0 +1,70 @@
+KANON — first launch on macOS
+=============================
+
+If double-clicking KANON does nothing, or macOS says the app "cannot be
+opened because it is from an unidentified developer" or "is damaged":
+
+That is expected. This app is not signed with an Apple developer certificate
+($99/year), so Gatekeeper blocks it by default. The app is fine.
+
+
+HOW TO OPEN IT (once only)
+--------------------------
+
+  1. RIGHT-CLICK (or Control-click) KANON.app
+  2. Choose "Open" from the menu
+  3. Click "Open" again in the dialog that appears
+
+After that it launches normally by double-click, forever.
+
+Opening it this way is not the same as double-clicking — the right-click
+route is the one that offers you the override.
+
+
+IF IT STILL WILL NOT OPEN
+-------------------------
+
+Open Terminal (Applications > Utilities > Terminal), type this, then drag
+KANON.app onto the Terminal window to fill in the path, and press Return:
+
+  xattr -cr
+
+The finished line should look like:
+
+  xattr -cr /Applications/KANON.app
+
+That removes the quarantine flag macOS attached when the file was
+downloaded. Then open the app normally.
+
+
+WRONG CHIP?
+-----------
+
+If the app opens and immediately quits, you may have the wrong build:
+
+  - Apple menu > About This Mac
+  - "Apple M1/M2/M3/M4" -> use KANON-macos-apple-silicon.zip
+  - "Intel"             -> use KANON-macos-intel.zip
+
+
+USING IT
+--------
+
+  1. Album queue (left): add your tracks IN RUNNING ORDER. The arrows
+     reorder them — the album summary compares each track to the one
+     before it, so the order matters.
+  2. References (right): add your own reference tracks.
+  3. Press Run analysis.
+
+Every track gets its own report, plus an album summary comparing them all.
+Reports are written next to your audio files unless you choose an output
+folder.
+
+Lossless references are worth the trouble: WAV, FLAC, AIFF. A 128 kbps MP3
+decodes with peaks that were never in the master, and is low-passed around
+15–16 kHz, so its true-peak and air-band figures describe the encoder rather
+than the record. (.m4a files cannot be read at all — convert first with:
+afconvert -f WAVE -d LEI24 "input.m4a" "output.wav")
+
+Measurements only. Nothing in the reports recommends a move — what to do
+about a number is your call.
