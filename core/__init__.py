@@ -14,7 +14,7 @@ Never mix in absolute figures from other analyzers.
 
 TOOL_NAME = "KANON"
 TOOL_TAGLINE = "Audio Analysis Suite"
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.0.1"
 
 # Bump this whenever the measurement math changes in a way that makes old
 # readings incomparable to new ones. Reports stamp it so a stale comparison
