@@ -117,6 +117,9 @@ $pyinstallerArgs = @(
     "--hidden-import", "soundfile",
     "--hidden-import", "pyloudnorm",
     "--hidden-import", "scipy.signal",
+    # savefig(format="svg") loads this backend at runtime, so PyInstaller never
+    # sees it statically and the packaged app dies when it writes an album page.
+    "--hidden-import", "matplotlib.backends.backend_svg",
     $excludes,
     $entry
 ) | ForEach-Object { $_ }

@@ -89,6 +89,11 @@ def build(console: bool):
         "--hidden-import", "soundfile",
         "--hidden-import", "pyloudnorm",
         "--hidden-import", "scipy.signal",
+        # savefig(format="svg") loads this backend at runtime, so PyInstaller's
+        # static analysis never sees it and leaves it out of the bundle. The
+        # packaged app then dies the moment it writes an album page - which is
+        # exactly what the --selftest below caught.
+        "--hidden-import", "matplotlib.backends.backend_svg",
     ]
     if IS_MAC:
         args += ["--osx-bundle-identifier", "audio.kanon.suite"]
