@@ -158,3 +158,22 @@ The mentee runs a Mac. This changes DELIVERY, not code:
 - Album summary with adjacent-track deltas
 - Built .exe runs on a clean Windows machine
 - Zero recommendations anywhere in the output
+
+## ADDENDUM 2 (2026-08-01, at v1.1.0): two non-goals above are now false
+
+This document is the V1 scoping record and is kept as written. Two of its
+constraints have since been lifted, so read them as history, not as current
+scope:
+
+- **"No macOS/Linux builds (WIN only)"** (Non-goals) — superseded by the
+  optional milestone 6 in ADDENDUM 1, which shipped. GitHub Actions builds
+  Windows x64, Apple silicon and Intel macOS bundles on every push, and all
+  three attach to releases. Linux is still not built.
+- **"No drag-drop in V1 (tkinterdnd2 is a V2 nicety)"** (GUI spec) — shipped
+  in v1.1.0. Files and folders drop onto either pane; `app/dnd.py` imports
+  tkinterdnd2 defensively, so the dependency stays optional and the app is
+  unchanged without it.
+
+Current behaviour lives in README.md; build-time decisions and their reasons
+live in BUILD-NOTES.md (drag-and-drop is §7). Neither is superseded by this
+plan.

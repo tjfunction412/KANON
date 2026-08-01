@@ -1,44 +1,15 @@
 # KANON backlog
 
-Small, well-specified improvements. Nothing here blocks v1.0.0.
+Small, well-specified improvements. Nothing here blocks a release.
+
+Shipped and struck from this list: distinguishable album-overlay track colours
+— full-circle hue with lightness and saturation held fixed, plus line style as
+a second channel — in v1.0.1. See `track_color()` and `track_dash()` in
+`report/plots.py`.
 
 ---
 
-## 1. Distinguishable track colours in the album overlay
-
-**Problem.** `report/plots.py` colours the album LTAS overlay from matplotlib's
-`autumn` colormap, which spans red → orange → yellow: roughly **60° of hue for
-the whole album**. On a ten-track record the curves are close to
-indistinguishable, which defeats the plot — its entire job is letting you see
-*which* track is the outlier.
-
-**Fix.** Generate colours by spreading hue evenly around the full circle:
-`hue_i = i / n`, converted from HSV/HLS to RGB (`colorsys.hls_to_rgb`). Six
-times the separation, and it scales to any track count instead of running out.
-
-**Details that matter:**
-
-- Hold **lightness and saturation fixed** (start around `L≈0.62`, `S≈0.72`) so
-  every line reads at the same weight on the `#0f1216` background. Raw
-  full-saturation HSV makes pure blue nearly invisible on dark and yellow
-  glaring — equal hue spacing is not equal *perceptual* spacing.
-- Keep hue order matching track order. Track 1 to track 10 walking around the
-  wheel is learnable, and the legend is already in sequence.
-- **Trade-off to decide by eye:** sequential hue means *adjacent* tracks get
-  *adjacent* hues, and adjacent tracks are exactly what the album page compares
-  in its delta table. If neighbouring pairs prove hard to separate, either
-  bump saturation contrast on alternate tracks or interleave the hue
-  assignment (odds ascending, then evens) — at the cost of hue no longer
-  reading as track order.
-- Add **line style as a second channel** (solid / dashed / dash-dot cycling
-  every ~6 tracks). Covers red-green colour vision deficiency, and rescues
-  legibility on very long albums where hue spacing gets tight regardless.
-- Same treatment anywhere multiple curves share axes, including the per-track
-  reference overlays.
-
----
-
-## 2. Warn when a reference is lossy-sourced
+## 1. Warn when a reference is lossy-sourced
 
 **Problem.** A lossy reference silently corrupts specific measurements.
 Measured here: T>I "17mm" as an MP3 decodes to **+3.25 dBFS sample peak with
@@ -65,7 +36,7 @@ tag beside `measured`), so it is visible before the analysis runs.
 
 ---
 
-## 3. `.m4a` / `.mp4` files are rejected outright — say what to do about it
+## 2. `.m4a` / `.mp4` files are rejected outright — say what to do about it
 
 **Problem.** libsndfile 1.2.2 has no MP4-container support, so `.m4a` and
 `.mp4` cannot be read at all. That covers everything bought from Apple, every
