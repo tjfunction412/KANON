@@ -122,6 +122,53 @@ def main():
               "Done" in app.status_label.cget("text"),
               app.status_label.cget("text"))
 
+        # Drag-and-drop, driven through the handler a real drop calls: there
+        # is no way to ask the window manager for a drag from a test. What is
+        # not covered here is tkdnd itself delivering the event.
+        from app import dnd
+        print(f"  [info] drag-and-drop "
+              f"{'active' if app.drag_and_drop else 'inactive'}: {dnd.status()}")
+
+        dropped = tmp / "dropped"
+        dropped.mkdir()
+        second = make_wav(dropped / "02 second.wav", seconds=1.0, seed=3)
+        first = make_wav(dropped / "01 first.wav", seconds=1.0, seed=4)
+        (dropped / "sleeve notes.txt").write_text("not audio", encoding="utf-8")
+
+        fonts_before = len(_FONTS)
+        # tkdnd hands over a Tcl list; a path with spaces in it arrives braced.
+        payload = app.tk.call("list", str(second), str(first))
+        dnd.drop(app.queue_pane, payload, app.queue_pane.add_dropped)
+        app.update()
+        check("  dropped files land in the queue, in track order",
+              [p.name for p in app.queue_pane.paths()[-2:]]
+              == [first.name, second.name],
+              ", ".join(p.name for p in app.queue_pane.paths()))
+        # Same trap as the reorder guard above: rows built for dropped files
+        # must not mint fonts for the collector to finalise mid-analysis.
+        check("  a drop makes no new fonts", len(_FONTS) == fonts_before,
+              f"{fonts_before} -> {len(_FONTS)}")
+        check("  dropping a file already in the pane adds nothing",
+              app.queue_pane.add_dropped([first]) == 0)
+        check("  non-audio drops are ignored",
+              app.queue_pane.add_dropped([dropped / "sleeve notes.txt"]) == 0)
+
+        dnd.drop(app.refs_pane, app.tk.call("list", str(dropped)),
+                 app.refs_pane.add_dropped)
+        app.update()
+        check("  a dropped folder adds its audio to the pane it landed on",
+              [p.name for p in app.refs_pane.paths()]
+              == ["reference.wav", first.name, second.name],
+              ", ".join(p.name for p in app.refs_pane.paths()))
+
+        third = make_wav(dropped / "03 third.wav", seconds=1.0, seed=5)
+        app.queue_pane.set_enabled(False)
+        check("  drops are refused while an analysis is running",
+              app.queue_pane.add_dropped([third]) == 0)
+        app.queue_pane.set_enabled(True)
+        check("  and accepted again once it is over",
+              app.queue_pane.add_dropped([third]) == 1)
+
         app.destroy()
 
     print()

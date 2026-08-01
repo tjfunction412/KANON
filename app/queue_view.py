@@ -64,6 +64,14 @@ def natural_key(path: Path):
             for part in re.split(r"(\d+)", path.name)]
 
 
+def folder_audio(folder):
+    """Every readable audio file directly inside FOLDER, in track order."""
+    return sorted(
+        (p for p in Path(folder).iterdir()
+         if p.is_file() and p.suffix.lower() in READABLE_EXTENSIONS),
+        key=natural_key)
+
+
 def open_in_browser(path):
     """Open a finished report in the system's default browser.
 
@@ -179,6 +187,8 @@ class FileListPane(ctk.CTkFrame):
         self.on_change = on_change
         self._paths = []
         self._rows = {}
+        self._accepts_files = True
+        self._subtitle = subtitle
 
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(2, weight=1)
@@ -248,13 +258,29 @@ class FileListPane(ctk.CTkFrame):
 
     def add_folder(self):
         folder = filedialog.askdirectory(title="Add every audio file in a folder")
-        if not folder:
-            return
-        found = sorted(
-            (p for p in Path(folder).iterdir()
-             if p.is_file() and p.suffix.lower() in READABLE_EXTENSIONS),
-            key=natural_key)
-        self.add_paths(found)
+        if folder:
+            self.add_paths(folder_audio(folder))
+
+    def add_dropped(self, paths):
+        """Take what a file manager dropped on this pane.
+
+        Same rules as the buttons: a folder contributes its audio files the
+        way "Add folder…" does, anything unreadable is passed over the way
+        the dialog's filter passes over it, and add_paths still de-duplicates.
+        A drop arrives in whatever order the file manager happened to hand
+        over, which is not a track listing, so the batch is sorted like a
+        folder is - the arrows are there for the running order anyway.
+        """
+        if not self._accepts_files:
+            return 0
+        found = []
+        for path in paths:
+            path = Path(path)
+            if path.is_dir():
+                found.extend(folder_audio(path))
+            elif path.suffix.lower() in READABLE_EXTENSIONS:
+                found.append(path)
+        return self.add_paths(sorted(found, key=natural_key))
 
     def remove(self, path):
         if path in self._paths:
@@ -286,10 +312,18 @@ class FileListPane(ctk.CTkFrame):
             row.reset()
 
     def set_enabled(self, enabled: bool):
+        # Drops follow the buttons: during a run the list is what the worker
+        # is measuring, and it should not change under it.
+        self._accepts_files = enabled
         for button in self.control_buttons:
             button.configure(state="normal" if enabled else "disabled")
         for row in self._rows.values():
             row.set_enabled(enabled)
+
+    def mention_drag_and_drop(self):
+        """Say the pane takes drops - called only once one would work."""
+        self.subtitle_label.configure(
+            text=self._subtitle + " Files and folders can be dragged in.")
 
     # ------------------------------------------------------------ internals
     def _on_resize(self, event):

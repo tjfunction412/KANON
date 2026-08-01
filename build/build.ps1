@@ -102,6 +102,15 @@ $neverImported = @(
 )
 $excludes = $neverImported | ForEach-Object { "--exclude-module"; $_ }
 
+# Drag-and-drop is optional, so tkinterdnd2 is collected only when it is
+# installed. collect-all rather than collect-data: each platform folder holds a
+# loadable .dll beside its .tcl files, and collect-data skips shared libraries
+# by design. tkinterdnd2 looks for them relative to its own __file__, which is
+# where these land.
+$withDnd = (Invoke-Native "python" @("-c", "import tkinterdnd2")) -eq 0
+$dndArgs = if ($withDnd) { @("--collect-all", "tkinterdnd2") } else { @() }
+Write-Host "  drag-and-drop: $(if ($withDnd) { 'tkinterdnd2 found' } else { 'no tkinterdnd2, leaving it out' })"
+
 $pyinstallerArgs = @(
     "--noconfirm", "--clean",
     "--onedir",
@@ -120,6 +129,7 @@ $pyinstallerArgs = @(
     # savefig(format="svg") loads this backend at runtime, so PyInstaller never
     # sees it statically and the packaged app dies when it writes an album page.
     "--hidden-import", "matplotlib.backends.backend_svg",
+    $dndArgs,
     $excludes,
     $entry
 ) | ForEach-Object { $_ }
@@ -159,6 +169,14 @@ $result = Get-Content $resultFile -Raw
 if ($result -notmatch "^ok") {
     Write-Host $result -ForegroundColor Red
     throw "self-test failed inside the built exe"
+}
+
+# tkinterdnd2 finds its Tcl library beside its own __file__, so collecting the
+# Python module without that folder gives a build where every drop is silently
+# ignored. The self-test reports what actually shipped.
+$dragdrop = ($result.Split("`n") | Where-Object { $_ -match "^dragdrop " })
+if ($withDnd -and ($dragdrop -notmatch "^dragdrop tkinterdnd2 \+ tkdnd")) {
+    throw "tkinterdnd2 went into the build but its tkdnd library did not: $dragdrop"
 }
 
 $report = Join-Path $testDir "selftest__report.html"

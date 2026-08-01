@@ -7,6 +7,15 @@ pyloudnorm>=0.1.1
 matplotlib>=3.8
 customtkinter>=5.2.2
 
+# Optional at runtime - dragging files and folders in from Explorer/Finder.
+# KANON imports it defensively and simply leaves drag-and-drop inactive when it
+# is missing or when its Tcl library will not load, so removing this line (or
+# installing on a platform tkdnd has no binary for) still gives a working app
+# with the Add buttons unchanged. 0.6 is the first series with a supported way
+# to attach to a root window somebody else created - CustomTkinter's, here -
+# and the first shipping both osx-arm64 and osx-x64 libraries.
+tkinterdnd2>=0.6.2
+
 # Packaging only (not needed to run from source):
 # pyinstaller>=6.21
 

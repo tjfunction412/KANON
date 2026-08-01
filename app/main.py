@@ -23,6 +23,7 @@ matplotlib.use("Agg")   # before any import chain can reach a Tk backend
 import customtkinter as ctk
 
 from core import TOOL_NAME, TOOL_TAGLINE, TOOL_VERSION
+from app import dnd
 from app.queue_view import QueuePane, open_in_browser
 from app.refs_view import RefsPane
 from app.worker import AnalysisWorker, Job, Options, REFERENCE, TRACK
@@ -57,6 +58,7 @@ class KanonApp(ctk.CTk):
         self.refs_pane.grid(row=1, column=1, sticky="nsew",
                             padx=(8, 16), pady=8)
         self._build_controls()
+        self.drag_and_drop = self._enable_drag_and_drop()
 
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self._refresh_run_state()
@@ -137,6 +139,22 @@ class KanonApp(ctk.CTk):
             font=ctk.CTkFont(size=14, weight="bold"), command=self._run)
         self.run_button.grid(row=0, column=5, rowspan=2, padx=(0, 14),
                              pady=12)
+
+    def _enable_drag_and_drop(self):
+        """Let files dragged in from the desktop land in either pane.
+
+        Entirely optional (see app/dnd.py): without tkinterdnd2 installed
+        this does nothing and the Add buttons remain the only way in, so the
+        panes only advertise dropping once it is known to work.
+        """
+        if not dnd.enable(self):
+            return False
+        panes = [self.queue_pane, self.refs_pane]
+        if not all(dnd.register(pane, pane.add_dropped) for pane in panes):
+            return False
+        for pane in panes:
+            pane.mention_drag_and_drop()
+        return True
 
     # ------------------------------------------------------------ actions
     def _choose_out_dir(self):
@@ -300,6 +318,9 @@ def run_selftest(out_dir: Path) -> int:
             f"tilt {metrics['headline']['tilt_db_per_octave']}",
             f"report_bytes {len(page)}",
             f"plots {page.count('data:image/png;base64,')}",
+            # Reported rather than exercised: loading tkdnd needs a real Tk
+            # window, and this runs on build machines that may not have one.
+            f"dragdrop {dnd.status()}",
         ]
         result.write_text("\n".join(lines), encoding="utf-8")
         return 0

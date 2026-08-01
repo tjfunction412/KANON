@@ -199,7 +199,11 @@ If that inversion bothers anyone, the base class should move to a third module.
   is the price of a genuinely self-contained file.
 - **The album summary filename comes from the source folder name**, even when
   `--out-dir` points elsewhere.
-- **No drag-and-drop** — a stated V1 non-goal, still true.
+- **Drag-and-drop is in, but no real drag has been performed on either
+  platform.** PLAN.md line 112 made it a V1 non-goal; it was asked for
+  afterwards and is now built. Everything up to the point where the
+  operating system hands the drop to Tk is exercised by a test; that last
+  step is the untested one. See §7.
 
 ---
 
@@ -234,6 +238,64 @@ Things that cost real time, so they do not cost it twice:
 - **MP3s can decode above 0 dBFS.** Expect positive dBFS sample peaks on
   loud lossy references; that is the file, not the meter.
 - All file I/O passes `encoding="utf-8"` explicitly.
+
+---
+
+## 7. Drag-and-drop (added after V1)
+
+Dropping files or folders from Explorer or Finder onto either pane does
+exactly what the Add buttons do. It rests on `tkinterdnd2`, which wraps the
+`tkdnd` Tcl extension, and it is **optional in the strict sense**: `app/dnd.py`
+imports it inside a `try`, every function in that module returns a bool
+instead of raising, and with the package absent the app starts and behaves
+precisely as it did before — the panes do not even mention dropping, because
+they only advertise it once a load has actually succeeded.
+
+**Getting it onto a CustomTkinter root.** tkinterdnd2 normally wants
+`TkinterDnD.Tk()` as the root window, and this app's root is a `ctk.CTk`.
+Nothing is subclassed or replaced: the wrapper's per-widget methods
+(`drop_target_register`, `dnd_bind`) are attached to `tkinter.BaseWidget` when
+the module is imported, so the only missing piece is loading the Tcl package
+into the interpreter the root already owns. `TkinterDnD.require(root)` — added
+in the 0.6 series precisely for frameworks that manage their own root — does
+that in one call, with `_require` as the fallback on older installs.
+
+**Only the two panes are registered**, not their rows or scrolling lists.
+tkdnd resolves a drop by walking from the widget under the pointer up to the
+nearest registered ancestor (`tkdnd_generic.tcl`,
+`generic::FindWindowWithCommonTypes`), so the whole pane is live including
+rows created later. Verified rather than assumed: driving
+`::tkdnd::olednd::HandleDrop` against the scroll canvas — a widget that is
+*not* itself a target — lands the file in the queue pane and returns `copy`.
+
+**Packaging.** `--collect-all tkinterdnd2`, not `--collect-data`:
+`collect_data_files` skips shared libraries by design, and each platform
+folder holds a loadable `.dll`/`.dylib` beside its `.tcl` files. tkinterdnd2
+locates that folder relative to its own `__file__`, which is where
+`--collect-all` puts it. The 0.6.2 wheel ships `osx-arm64` and `osx-x64`, so
+both Mac builds and the Rosetta Intel build are covered. The failure mode
+worth guarding is a bundle that collected the Python module but not the
+libraries — it imports cleanly and then silently never fires a drop — so
+`--selftest` now prints a `dragdrop` line stating which libraries came along,
+and both build scripts fail the build if tkinterdnd2 went in and its Tcl
+library did not. That check runs in CI on Windows and macOS. Cost: the
+Windows build goes from 163 MB to 165.3 MB, all of it tkdnd for platforms
+that build will never run on — trimming to one platform folder is possible
+and not worth the fragility.
+
+**What is tested and what is not.** `test_gui_smoke.py` calls `dnd.drop()`
+with a synthetic Tcl payload, which covers payload splitting (braced paths
+with spaces), folder expansion, extension filtering, de-duplication, ordering,
+the shared-font guard from §6, and the refusal of drops while an analysis is
+running. The `HandleDrop` experiment above covers tkdnd's own dispatch. What
+neither covers is the operating system delivering the drop to Tk in the first
+place: **no actual mouse drag has been performed on Windows or macOS**, and
+the packaged builds have only been checked for the presence of the libraries,
+not for a working drag. That is the thing to try first on the Mac.
+
+If it turns out not to work from a packaged build, the fallback position is
+run-from-source only — nothing else depends on it, and removing
+`--collect-all tkinterdnd2` is the whole retreat.
 
 ---
 

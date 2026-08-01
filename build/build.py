@@ -50,11 +50,15 @@ def run(args, **kw):
     return subprocess.run([str(a) for a in args], **kw).returncode
 
 
+def installed(module: str) -> bool:
+    return run([sys.executable, "-c", f"import {module}"],
+               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+
+
 def check_prerequisites():
     for module in ("numpy", "scipy", "soundfile", "pyloudnorm",
                    "matplotlib", "customtkinter"):
-        if run([sys.executable, "-c", f"import {module}"],
-               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
+        if not installed(module):
             sys.exit(f"missing dependency: {module}")
 
     if run([sys.executable, "-c", "import PyInstaller"],
@@ -72,7 +76,7 @@ def check_prerequisites():
                     sys.exit(f"librosa imported in {path}; not a dependency")
 
 
-def build(console: bool):
+def build(console: bool, with_dnd: bool):
     args = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean",
@@ -95,6 +99,13 @@ def build(console: bool):
         # exactly what the --selftest below caught.
         "--hidden-import", "matplotlib.backends.backend_svg",
     ]
+    if with_dnd:
+        # Drag-and-drop is optional, so this is only added when tkinterdnd2 is
+        # installed. collect-all rather than collect-data: each platform
+        # folder holds a loadable .dll/.dylib beside its .tcl files, and
+        # collect-data skips shared libraries by design. tkinterdnd2 looks for
+        # them relative to its own __file__, which is where these land.
+        args += ["--collect-all", "tkinterdnd2"]
     if IS_MAC:
         args += ["--osx-bundle-identifier", "audio.kanon.suite"]
     for module in NEVER_IMPORTED:
@@ -122,7 +133,7 @@ def folder_size_mb(path: Path) -> float:
     return round(total / (1024 * 1024), 1)
 
 
-def smoke_test():
+def smoke_test(with_dnd: bool):
     binary = built_binary()
     if not binary.exists():
         sys.exit(f"expected {binary} to exist")
@@ -151,6 +162,15 @@ def smoke_test():
         if page.stat().st_size < 20000:
             sys.exit(f"{page} looks too small to hold its plots")
 
+    # tkinterdnd2 finds its Tcl library beside its own __file__, so collecting
+    # the Python module without that folder gives a build where every drop is
+    # silently ignored. The self-test reports what actually shipped.
+    dragdrop = next((line for line in text.splitlines()
+                     if line.startswith("dragdrop ")), "dragdrop (not reported)")
+    if with_dnd and not dragdrop.startswith("dragdrop tkinterdnd2 + tkdnd"):
+        sys.exit(f"tkinterdnd2 went into the build but its tkdnd library did "
+                 f"not: {dragdrop}")
+
     print("  self-test passed:")
     for line in text.strip().splitlines():
         print(f"    {line}")
@@ -168,7 +188,10 @@ def main():
     print(f"  entry: {ENTRY}")
 
     check_prerequisites()
-    build(args.console)
+    with_dnd = installed("tkinterdnd2")
+    print(f"  drag-and-drop: "
+          f"{'tkinterdnd2 found' if with_dnd else 'no tkinterdnd2, leaving it out'}")
+    build(args.console, with_dnd)
 
     root = bundle_root()
     print(f"  built: {root}  ({folder_size_mb(root)} MB)")
@@ -176,7 +199,7 @@ def main():
     if args.skip_test:
         print("  smoke test skipped")
         return
-    smoke_test()
+    smoke_test(with_dnd)
 
 
 if __name__ == "__main__":

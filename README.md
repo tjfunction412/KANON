@@ -95,6 +95,13 @@ sequence). Add files or a whole folder, reorder with the arrows, press **Run
 analysis**. Analysis runs on a worker thread, so the window stays live; each
 row shows its own status and grows a **Report** button when its page is ready.
 
+Files and folders can also be **dragged in** from Explorer or Finder — onto
+the queue pane for tracks, onto the references pane for references. A dropped
+folder behaves like **Add folder…**, non-audio files are ignored, and drops
+are refused while an analysis is running, same as the buttons. A pane says so
+in its description when dropping is available; if it does not, the drag-and-
+drop dependency is missing (see below) and the buttons are the way in.
+
 Reports are written next to the source files unless you pick an output folder:
 
 - `<track>__report.html` — one per track
@@ -173,6 +180,7 @@ report/    metrics dicts in, self-contained HTML out
   render.py      per-track page
   album.py       album summary page
 app/       customtkinter shell (worker thread, queue + references panes)
+  dnd.py         optional drag-and-drop; a no-op without tkinterdnd2
 build/     build.ps1: PyInstaller + smoke test
 tests/     selftest.py, test_reports.py, test_gui_smoke.py
 ```
@@ -189,6 +197,15 @@ and is never written to.
 
 numpy, scipy, soundfile, pyloudnorm, matplotlib, customtkinter. Verified on
 Python 3.14.
+
+**tkinterdnd2 is optional.** It is the only thing drag-and-drop needs, and
+KANON imports it defensively: without it — or on a platform its Tcl library
+does not cover — the app starts and runs exactly as it does with it, minus
+the dropping. Nothing else uses it, so `pip uninstall tkinterdnd2` is a
+complete opt-out. It is collected into the packaged Windows and macOS builds,
+but **a real drag has only been reasoned about, not performed, on either
+platform** — see BUILD-NOTES §7. If a build turns out not to accept drops,
+running from source is the fallback and everything else is unaffected.
 
 **librosa is deliberately not a dependency** — it drags in numba and llvmlite
 and would more than double the build. The build script fails if anything
