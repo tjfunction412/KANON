@@ -237,6 +237,20 @@ Things that cost real time, so they do not cost it twice:
 - **soundfile 0.14 / libsndfile 1.2.2 reads MP3 directly** — no ffmpeg needed.
 - **MP3s can decode above 0 dBFS.** Expect positive dBFS sample peaks on
   loud lossy references; that is the file, not the meter.
+- **Launch is import-bound, not bootloader-bound.** The packaged app took
+  4.4 s to put a window up, and almost all of it was Python imports:
+  `app.worker` alone is 3.5 s (2.9 s of that is `scipy.signal`), matplotlib
+  another 0.85 s. An `--onedir` build does not unpack anything, so the
+  bootloader is not the problem and making the bundle smaller would not have
+  helped. A painted CTk window costs 1.1 s on its own, so the fix was to show
+  one first and import behind it — 4.4 s to 0.96 s before anything appears.
+  **The total is unchanged**; only the blank period is. `app/main.py` now
+  keeps its module-scope imports to tkinter-level things, and
+  `test_gui_smoke.py` fails if that slips.
+- **PyInstaller's `--splash` is not supported on macOS**, which is why the
+  loading screen is an ordinary Tk one built inside the app rather than the
+  bootloader's. The bootloader version would have covered the pre-Python
+  phase too, but only on the platform that needed it least.
 - All file I/O passes `encoding="utf-8"` explicitly.
 
 ---

@@ -89,6 +89,11 @@ python -m app.main
 python -m app.main
 ```
 
+It takes a few seconds to start — loading the measurement stack is most of
+it — so the window appears straight away with a line saying what it is
+loading. That is the app starting, not the app hung; there is no need to
+launch it a second time.
+
 Two panes: the **album queue** (ordered — the summary reports the change at
 each gap) and **references** (measured with the same ruler, never part of the
 sequence). Add files or a whole folder, reorder with the arrows, press **Run
@@ -181,6 +186,7 @@ report/    metrics dicts in, self-contained HTML out
   album.py       album summary page
 app/       customtkinter shell (worker thread, queue + references panes)
   dnd.py         optional drag-and-drop; a no-op without tkinterdnd2
+  fonts.py       shared CTkFont cache, kept cheap to import
 build/     build.ps1: PyInstaller + smoke test
 tests/     selftest.py, test_reports.py, test_gui_smoke.py
 ```

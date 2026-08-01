@@ -4,8 +4,15 @@
 
 Two panes: the album queue and your references. Analysis runs on a worker
 thread; this module only pumps its message queue and moves labels around.
+
+Imports here are deliberately thin. Loading the measurement stack costs about
+three and a half seconds, almost all of it scipy.signal, and everything that
+reaches it is imported after the window is on screen instead - see
+_load_modules. Nothing in this module may import core, report or the sibling
+view modules at module scope without undoing that.
 """
 
+import importlib
 import queue
 import sys
 from pathlib import Path
@@ -17,18 +24,23 @@ _ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-import matplotlib
-matplotlib.use("Agg")   # before any import chain can reach a Tk backend
-
 import customtkinter as ctk
 
 from core import TOOL_NAME, TOOL_TAGLINE, TOOL_VERSION
 from app import dnd
-from app.queue_view import QueuePane, open_in_browser
-from app.refs_view import RefsPane
-from app.worker import AnalysisWorker, Job, Options, REFERENCE, TRACK
+from app.fonts import font
 
 POLL_MS = 120
+
+# What the loading screen loads, in the order it loads it, with the words it
+# shows while doing so. app.worker pulls in the whole measurement core;
+# report.album pulls in matplotlib. Both are named rather than guessed at, so
+# the status line is a statement of what is happening, not a decorative one.
+LOADING_STEPS = (
+    ("Loading the measurement core…", "app.worker"),
+    ("Loading the report renderer…", "report.album"),
+    ("Building the window…", "app.queue_view"),
+)
 
 TAGLINE = ("Measurements only. Every metric comes with a plain-English note "
            "explaining what it measures. Nothing here recommends a move.")
@@ -46,6 +58,60 @@ class KanonApp(ctk.CTk):
         self.out_dir = None
         self.album_report = None
 
+        self._show_loading()
+        self._load_modules()
+        self._build_ui()
+
+    # ------------------------------------------------------------ loading
+    def _show_loading(self):
+        """Get a window on screen before the slow imports start.
+
+        Importing the measurement stack takes seconds, and a desktop launcher
+        gives no feedback of its own while it happens - so without this the
+        app looks like it did not start, and gets started again. And again.
+        Placed rather than gridded: the real layout is built into the same
+        window afterwards and should not have to work around this.
+        """
+        self._loading = ctk.CTkFrame(self, fg_color="transparent")
+        self._loading.place(relx=0.5, rely=0.5, anchor="center")
+        ctk.CTkLabel(self._loading, text=TOOL_NAME, text_color="#ffb454",
+                     font=font(34, "bold")).pack()
+        ctk.CTkLabel(self._loading, text=TOOL_TAGLINE, text_color="#6c7686",
+                     font=font(13)).pack(pady=(2, 0))
+        # Fixed width: the card is centred, and letting it shrink-wrap each
+        # status line in turn would make it jump sideways on every step.
+        self._loading_status = ctk.CTkLabel(
+            self._loading, text="Starting…", text_color="#7c8798",
+            font=font(12), width=320)
+        self._loading_status.pack(pady=(20, 0))
+        self.update()
+
+    def _load_modules(self):
+        """Import the slow half of the app, naming the part being waited on.
+
+        Real steps rather than a timed bar: each one names the module it is
+        actually blocked on, so a launch that stalls says where. Repainting
+        with update_idletasks and not update() is deliberate - a click landing
+        mid-load should not be queued up and acted on later.
+        """
+        # Agg before any import chain can reach a Tk backend: figures render on
+        # the worker thread and pyplot's global registry is not thread-safe.
+        import matplotlib
+        matplotlib.use("Agg")
+
+        for text, module in LOADING_STEPS:
+            self._loading_status.configure(text=text)
+            self.update_idletasks()
+            importlib.import_module(module)
+
+    def _build_ui(self):
+        # Imported here, not at module scope: both reach the measurement core,
+        # and the loading screen above exists precisely so that cost is paid
+        # with a window already up.
+        from app.queue_view import QueuePane
+        from app.refs_view import RefsPane
+
+        self._loading.destroy()
         self.grid_columnconfigure(0, weight=3)
         self.grid_columnconfigure(1, weight=2)
         self.grid_rowconfigure(1, weight=1)
@@ -179,6 +245,9 @@ class KanonApp(ctk.CTk):
             self.status_label.configure(text="Add tracks to begin.")
 
     def _run(self):
+        # Already imported by the loading screen; this is a cached lookup.
+        from app.worker import AnalysisWorker, Job, Options, REFERENCE, TRACK
+
         if self.worker and self.worker.running:
             self.worker.cancel()
             self.run_button.configure(text="Stopping…", state="disabled")
@@ -269,6 +338,7 @@ class KanonApp(ctk.CTk):
     # ------------------------------------------------------------ misc
     def _open_album(self):
         if self.album_report:
+            from app.queue_view import open_in_browser
             open_in_browser(self.album_report)
 
     def _on_close(self):

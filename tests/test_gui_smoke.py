@@ -9,6 +9,7 @@ that the mainloop stays responsive while analysis runs::
 Needs a desktop session (it really does open a window, briefly).
 """
 
+import subprocess
 import sys
 import tempfile
 import time
@@ -17,7 +18,8 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
 SR = 44100
 TIMEOUT_S = 180
@@ -43,9 +45,29 @@ def make_wav(path: Path, seconds=6.0, gain=0.3, seed=0):
     return path
 
 
+def check_thin_imports():
+    """app.main must stay cheap to import.
+
+    The loading screen only buys anything because getting a window on screen
+    costs a tkinter import and nothing else; one stray module-scope import of
+    core, report or a view module puts the four-second wait back in front of
+    a blank desktop. Checked in a fresh interpreter, since this one has
+    already imported the lot.
+    """
+    heavy = ("scipy", "matplotlib", "numpy", "soundfile", "pyloudnorm")
+    code = ("import app.main, sys;"
+            f"print(' '.join(m for m in {heavy!r} if m in sys.modules))")
+    found = subprocess.run([sys.executable, "-c", code], cwd=ROOT,
+                           capture_output=True, text=True).stdout.strip()
+    check("  importing app.main does not load the measurement stack",
+          not found, found or "nothing heavy imported")
+
+
 def main():
     import customtkinter as ctk
     from app.main import KanonApp
+
+    check_thin_imports()
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
@@ -68,7 +90,7 @@ def main():
               [p.name for p in app.refs_pane.paths()] == ["reference.wav"])
 
         # Reordering is what makes the album sequence meaningful.
-        from app.queue_view import _FONTS
+        from app.fonts import _FONTS
         fonts_before = len(_FONTS)
         row_before = app.queue_pane._rows[str(tracks[1])]
         app.queue_pane.move(tracks[1], -1)

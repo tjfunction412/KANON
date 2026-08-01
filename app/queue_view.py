@@ -11,6 +11,7 @@ from tkinter import filedialog
 
 import customtkinter as ctk
 
+from app.fonts import font
 from core.audio import READABLE_EXTENSIONS
 
 # Status colours describe where a file is in the pipeline. Nothing here is a
@@ -30,24 +31,6 @@ FILETYPES = [
     ("Audio files", tuple(f"*{e}" for e in READABLE_EXTENSIONS)),
     ("All files", "*"),
 ]
-
-
-_FONTS = {}
-
-
-def font(size: int, weight: str = "normal"):
-    """Shared CTkFont objects, created once and never released.
-
-    A CTkFont is a tkinter.font.Font, and Font.__del__ calls into Tcl. If a
-    row is destroyed its fonts become garbage, and whichever thread happens to
-    run the collector then makes that Tcl call - which, from the analysis
-    thread, blocks for about a second each time. Sharing the fonts means there
-    is never a font to finalise.
-    """
-    key = (size, weight)
-    if key not in _FONTS:
-        _FONTS[key] = ctk.CTkFont(size=size, weight=weight)
-    return _FONTS[key]
 
 
 def elide(text: str, limit: int, keep_end: bool = False) -> str:
