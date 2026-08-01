@@ -199,11 +199,23 @@ jobs:
 
             Not sure which Mac? Apple menu → About This Mac.
 
+            ## New in 1.1.0
+
+            - **Drag and drop.** Drag audio files or a whole folder from
+              Finder or Explorer onto either pane instead of reaching for the
+              Add buttons. A dropped folder behaves like "Add folder…".
+            - **It now says it is starting.** Loading the measurement stack
+              takes a few seconds; the window appears immediately with a line
+              naming what it is loading, instead of nothing at all.
+
+            The measurements are unchanged. A report from 1.1.0 is directly
+            comparable to one from 1.0.x — nothing in the ruler moved.
+
             ## Using it
 
             1. **Album queue** — your tracks in running order (the arrows
                reorder; the album summary compares each track to the one
-               before it).
+               before it). Files and folders can be dragged straight in.
             2. **References** — your own reference tracks, ideally lossless
                (WAV/FLAC/AIFF). A 128 kbps MP3 decodes with peaks that were
                never in the master.
